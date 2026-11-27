@@ -142,6 +142,24 @@ export function RelatorioImpresso({ report, previous, onClose }: Props) {
           </section>
         </div>
 
+        <section className="report-print-section">
+          <h2>Desempenho dos garçons</h2>
+          <table>
+            <thead><tr><th>Garçom</th><th>Contas</th><th>Receita</th><th>Ticket Médio</th><th>Part.</th></tr></thead>
+            <tbody>
+              {report.byWaiter.map((waiter) => (
+                <tr key={waiter.waiterName}>
+                  <td>{waiter.waiterName}</td>
+                  <td>{count(waiter.orders)}</td>
+                  <td>{money(waiter.revenue)}</td>
+                  <td>{money(waiter.averageTicket)}</td>
+                  <td>{formatShare(waiter.share)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
         <section className="report-print-section report-print-insights">
           <h2>Leitura do período</h2>
           <ul>

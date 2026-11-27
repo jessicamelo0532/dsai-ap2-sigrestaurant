@@ -35,6 +35,7 @@ describe('RelatorioImpresso', () => {
     expect(screen.getByText('Formas de pagamento')).toBeTruthy();
     expect(screen.getByText('Dias da semana')).toBeTruthy();
     expect(screen.getByText('Horários de maior receita')).toBeTruthy();
+    expect(screen.getByText('Desempenho dos garçons')).toBeTruthy();
     expect(screen.getByText('Leitura do período')).toBeTruthy();
   });
 
