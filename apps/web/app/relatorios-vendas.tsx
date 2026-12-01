@@ -262,7 +262,7 @@ function Heatmap({ report }: { report: SalesReport }) {
   );
 }
 
-export function RelatoriosVendasPanel({ from, to, mode, onPeriodChange }: Props & { onPeriodChange: (from: string, to: string) => void }) {
+export function RelatoriosVendasPanel({ from, to, mode, onPeriodChange }: Props & { onPeriodChange?: (from: string, to: string) => void }) {
   const [report, setReport] = useState<SalesReport | null>(null);
   const [previous, setPrevious] = useState<SalesReport | null>(null);
   const [limit, setLimit] = useState<number>(LIMIT_OPTIONS[0]);
@@ -282,7 +282,7 @@ export function RelatoriosVendasPanel({ from, to, mode, onPeriodChange }: Props 
       case 'Últimos 7 dias': dates = ultimos7Dias(); break;
       case 'Mês': dates = esteMes(); break;
     }
-    onPeriodChange(dates.from, dates.to);
+    onPeriodChange?.(dates.from, dates.to);
   };
 
   useEffect(() => {
