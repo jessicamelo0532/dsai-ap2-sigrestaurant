@@ -1,3 +1,4 @@
+import { calculateStock } from './stock';
 import { localDate, orderTotalCents } from './format';
 import { dueCents } from './comanda';
 import { isValidMoney } from './validacao';
@@ -16,7 +17,9 @@ type StoredTable = Omit<Table, 'order'>;
 type StoredOrder = Order & { tableId: number | null };
 // zones: SPEC/2026-11-17-zonas-do-salao.md; events: SPEC/2026-11-17-mover-e-juntar-na-tela.md.
 // ingredients/recipes: SPEC/2026-11-19-ficha-tecnica-e-margem.md.
-type RestaurantData = { zones: Zone[]; tables: StoredTable[]; menu: MenuItem[]; orders: StoredOrder[]; expenses: Expense[]; events: OrderEvent[]; ingredients: Ingredient[]; recipes: Recipe[] };
+export type Purchase = { id: number; supplierName: string; note: string; date: string; items: { ingredientId: number; quantity: number; cost: string }[] };
+export type Supplier = { id: number; name: string; contact: string };
+type RestaurantData = { zones: Zone[]; tables: StoredTable[]; menu: MenuItem[]; orders: StoredOrder[]; expenses: Expense[]; events: OrderEvent[]; ingredients: Ingredient[]; recipes: Recipe[]; purchases: Purchase[]; suppliers: Supplier[] };
 
 export const STORAGE_KEY = 'mesa-clara.data.v1';
 const PAYMENT_METHODS = ['CASH', 'CREDIT', 'DEBIT', 'PIX'];
@@ -41,13 +44,15 @@ function initialData(): RestaurantData {
     events: [],
     ingredients: [],
     recipes: [],
+    purchases: [],
+    suppliers: [],
   };
 }
 
 function readData(): RestaurantData {
   if (typeof window === 'undefined') return initialData();
+  const stored = window.localStorage.getItem(STORAGE_KEY);
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
     if (!stored) {
       const fresh = initialData();
       writeData(fresh);
@@ -64,6 +69,8 @@ function readData(): RestaurantData {
       events: Array.isArray(parsed.events) ? parsed.events : [],
       ingredients: Array.isArray(parsed.ingredients) ? parsed.ingredients : [],
       recipes: Array.isArray(parsed.recipes) ? parsed.recipes : [],
+      purchases: Array.isArray(parsed.purchases) ? parsed.purchases : [],
+      suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
     };
   } catch {
     const fresh = initialData();
@@ -433,6 +440,38 @@ export async function localRequest<T>(path: string, init?: RequestInit): Promise
     order.paidAt = new Date().toISOString();
     writeData(data);
     result = order;
+  } else if (url.pathname === '/suppliers' && method === 'GET') {
+    result = data.suppliers.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (url.pathname === '/suppliers' && method === 'POST') {
+    const name = String(payload.name ?? '').trim();
+    const contact = String(payload.contact ?? '').trim();
+    if (!name) throw new Error('Nome do fornecedor é obrigatório.');
+    const supplier = { id: nextId(data.suppliers), name, contact };
+    data.suppliers.push(supplier);
+    writeData(data);
+    result = supplier;
+  } else if (method === 'DELETE' && url.pathname.match(/^\/suppliers\/\d+$/)) {
+    const id = Number(url.pathname.split('/')[2]);
+    data.suppliers = data.suppliers.filter((s) => s.id !== id);
+    writeData(data);
+    result = { success: true };
+  } else if (url.pathname === '/purchases' && method === 'GET') {
+    result = data.purchases.sort((a, b) => b.date.localeCompare(a.date));
+  } else if (url.pathname === '/purchases' && method === 'POST') {
+    const supplierId = Number(payload.supplierId);
+    const supplier = data.suppliers.find((s) => s.id === supplierId);
+    if (!supplier) throw new Error('Fornecedor não encontrado.');
+    const supplierName = supplier.name;
+    const note = String(payload.note ?? '').trim();
+    const date = String(payload.date ?? '');
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (!date || !items.length) throw new Error('Dados da compra incompletos.');
+    const purchase = { id: nextId(data.purchases), supplierName, note, date, items };
+    data.purchases.push(purchase);
+    writeData(data);
+    result = purchase;
+  } else if (url.pathname === '/stock/alerts' && method === 'GET') {
+    result = data.ingredients.filter((ing) => calculateStock(ing.id, data.purchases, data.orders, data.recipes) <= 0);
   } else if (url.pathname === '/expenses' && method === 'GET') {
     const from = url.searchParams.get('from') || '0000-01-01';
     const to = url.searchParams.get('to') || '9999-12-31';
