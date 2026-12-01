@@ -9,6 +9,7 @@ import {
   storeRequest, subscribeMode, Table,
 } from '@/lib/store';
 import { hasLocalData, importLocalData } from '@/lib/import-local';
+import type { Supplier } from '@/lib/local-store';
 import { SalaoPanel } from './salao-panel';
 import { hoje, ultimos7Dias, ultimos30Dias, esteMes } from '@/lib/sales-report';
 import { CozinhaPanel } from './cozinha-panel';
@@ -55,11 +56,13 @@ export default function Home() {
   });
   const [report, setReport] = useState<Report | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [showTableForm, setShowTableForm] = useState(false);
   const [menuFormItem, setMenuFormItem] = useState<MenuItem | null | undefined>(undefined);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const [supplierFormItem, setSupplierFormItem] = useState<Supplier | null | undefined>(undefined);
   const [menuView, setMenuView] = useState<'itens' | 'categorias' | 'horarios' | 'opcoes' | 'ficha'>('itens');
   // SPEC/2026-11-25-tela-de-relatorios-de-vendas.md: abas do Financeiro.
   const [financeView, setFinanceView] = useState<'resumo' | 'vendas'>('resumo');
@@ -88,11 +91,13 @@ export default function Home() {
 
   const loadReport = useCallback(async () => {
     const query = `from=${period.from}&to=${period.to}`;
-    const [nextReport, nextExpenses] = await Promise.all([
+    const [nextReport, nextExpenses, nextSuppliers] = await Promise.all([
       storeRequest<Report>(`/reports/financial?${query}`), storeRequest<Expense[]>(`/expenses?${query}`),
+      storeRequest<Supplier[]>('/suppliers').catch(() => [] as Supplier[]),
     ]);
     setReport(nextReport);
     setExpenses(nextExpenses);
+    setSuppliers(nextSuppliers);
   }, [period]);
 
   useEffect(() => {
@@ -313,7 +318,9 @@ export default function Home() {
             </div>
             {financeView === 'resumo' && <>
             <div className="finance-stats"><div className="finance-card revenue-card"><span className="finance-icon"><ArrowDownLeft size={18} /></span><small>Receita de vendas</small><strong>{money(report?.revenue ?? 0)}</strong><span>{report?.paidOrders ?? 0} contas fechadas no período</span></div><div className="finance-card expense-card"><span className="finance-icon"><ArrowUpRight size={18} /></span><small>Despesas registradas</small><strong>{money(report?.expenses ?? 0)}</strong><span>{report?.expenseCount ?? 0} lançamentos no período</span></div><div className="finance-card balance-card"><span className="finance-icon"><Wallet size={18} /></span><small>Saldo do período</small><strong>{money(report?.balance ?? 0)}</strong><span>Receita menos despesas</span></div></div>
-            <div className="finance-columns"><div className="panel"><div className="panel-heading"><div><h2>Despesas</h2><p>Saídas registradas entre as datas escolhidas.</p></div><span className="count-pill">{expenses.length}</span></div>{expenses.length ? <div className="expense-list">{expenses.map((expense) => <div className="expense-row" key={expense.id}><span className="expense-symbol"><ArrowUpRight size={16} /></span><span className="expense-copy"><strong>{expense.description}</strong><small>{new Date(expense.incurredAt).toLocaleDateString('pt-BR')}</small></span><b>{money(expense.amount)}</b></div>)}</div> : <div className="empty-state compact"><Banknote size={22} /><strong>Nenhuma despesa no período</strong><span>Registre uma saída para acompanhar o saldo.</span></div>}</div>
+            <div className="finance-columns">
+              <div className="panel"><div className="panel-heading"><div><h2>Fornecedores <span className="count-pill">{suppliers.length}</span></h2><p>Fornecedores cadastrados.</p></div><button className="button button-dark" onClick={() => setSupplierFormItem(null)}><Plus size={16} />Novo</button></div><div className="list">{suppliers.map((s) => <div className="row" key={s.id}><div><strong>{s.name}</strong><span>{s.contact}</span></div><button className="icon-button danger" onClick={() => run(() => storeRequest(`/suppliers/${s.id}`, { method: 'DELETE' }), 'Fornecedor removido.')}><Trash2 size={16} /></button></div>)}</div></div>
+              <div className="panel"><div className="panel-heading"><div><h2>Despesas</h2><p>Saídas registradas entre as datas escolhidas.</p></div><span className="count-pill">{expenses.length}</span></div>{expenses.length ? <div className="expense-list">{expenses.map((expense) => <div className="expense-row" key={expense.id}><span className="expense-symbol"><ArrowUpRight size={16} /></span><span className="expense-copy"><strong>{expense.description}</strong><small>{new Date(expense.incurredAt).toLocaleDateString('pt-BR')}</small></span><b>{money(expense.amount)}</b></div>)}</div> : <div className="empty-state compact"><Banknote size={22} /><strong>Nenhuma despesa no período</strong><span>Registre uma saída para acompanhar o saldo.</span></div>}</div>
               <div className="panel payment-panel"><div className="panel-heading"><div><h2>Vendas por pagamento</h2><p>Como os clientes pagaram as contas.</p></div></div><div className="payment-list">{Object.entries(paymentLabels).map(([method, label]) => <div className="payment-row" key={method}><span className={`payment-symbol ${method.toLowerCase()}`}>{method === 'CASH' ? <Banknote size={16} /> : method === 'PIX' ? <Sparkles size={16} /> : <CreditCard size={16} />}</span><span>{label}</span><strong>{money(report?.payments?.[method] ?? 0)}</strong></div>)}</div><div className="payment-total"><span>Total recebido</span><b>{money(report?.revenue ?? 0)}</b></div></div>
             </div>
             </>}
@@ -324,6 +331,7 @@ export default function Home() {
       {showTableForm && <Modal title="Adicionar mesa" onClose={() => setShowTableForm(false)}><TableForm onCancel={() => setShowTableForm(false)} onSubmit={async (data) => { if (await run(() => storeRequest('/tables', { method: 'POST', body: JSON.stringify(data) }), 'Pronto, mesa adicionada.')) setShowTableForm(false); }} /></Modal>}
       {menuFormItem !== undefined && <Modal title={menuFormItem ? 'Editar item do cardápio' : 'Novo item do cardápio'} onClose={() => setMenuFormItem(undefined)}><MenuForm item={menuFormItem ?? null} categories={menuCategories.map((category) => category.name)} onCancel={() => setMenuFormItem(undefined)} onSubmit={async (data) => { const ok = await run(() => menuFormItem ? storeRequest(`/menu-items/${menuFormItem.id}`, { method: 'PATCH', body: JSON.stringify(data) }) : storeRequest('/menu-items', { method: 'POST', body: JSON.stringify(data) }), menuFormItem ? 'Pronto, item atualizado.' : 'Pronto, item adicionado ao cardápio.'); if (ok) setMenuFormItem(undefined); }} /></Modal>}
       {showExpenseForm && <Modal title="Registrar despesa" onClose={() => setShowExpenseForm(false)}><ExpenseForm onCancel={() => setShowExpenseForm(false)} onSubmit={async (data) => { if (await run(() => storeRequest('/expenses', { method: 'POST', body: JSON.stringify(data) }), 'Pronto, despesa registrada.')) setShowExpenseForm(false); }} /></Modal>}
+      {supplierFormItem !== undefined && <Modal title={supplierFormItem ? 'Editar fornecedor' : 'Novo fornecedor'} onClose={() => setSupplierFormItem(undefined)}><FormShell onCancel={() => setSupplierFormItem(undefined)} submitLabel="Salvar" onSubmit={async (e) => { e.preventDefault(); const form = new FormData(e.currentTarget); const data = { name: String(form.get('name') ?? '').trim(), contact: String(form.get('contact') ?? '').trim() }; await run(() => storeRequest('/suppliers', { method: 'POST', body: JSON.stringify(data) }), 'Fornecedor adicionado.'); setSupplierFormItem(undefined); }}><label>Nome<input name="name" autoFocus required defaultValue={supplierFormItem?.name} /></label><label>Contato<input name="contact" required defaultValue={supplierFormItem?.contact} /></label></FormShell></Modal>}
       {onAccountOrder && <VenderAPrazo order={onAccountOrder} totalLabel={money(orderTotal(onAccountOrder))} onCancel={() => setOnAccountOrder(null)} onDone={(text) => { setOnAccountOrder(null); setMessage(text); refreshQuietly(); }} />}
       {choosingItem && <EscolherOpcoes item={choosingItem.item} tableId={choosingItem.tableId} quantity={choosingItem.quantity} onCancel={() => setChoosingItem(null)} onDone={(text) => { setChoosingItem(null); setMessage(text); refreshQuietly(); }} />}
       {printDoc && <PrintSheet doc={printDoc} onClose={() => setPrintDoc(null)} />}
