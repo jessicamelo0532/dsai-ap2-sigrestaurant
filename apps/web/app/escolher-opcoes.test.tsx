@@ -6,7 +6,7 @@ import { stubApi } from '@/test/api';
 import { setMode } from '@/lib/store';
 import type { MenuItem } from '@/lib/types';
 
-const item: MenuItem = { id: 1, name: 'Pizza', price: '40.00', categoryId: 1, active: true };
+const item: MenuItem = { id: 1, name: 'Pizza', description: null, category: 'Pratos', price: '40.00', available: true };
 const options = {
   variants: [
     { id: 10, name: 'Média', price: '40.00' },
